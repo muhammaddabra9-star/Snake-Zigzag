@@ -1,0 +1,6 @@
+{
+  "name": "Snake Zigzag",
+  "description": "Neon isometric arcade game where you guide a glowing snake along an endless diagonal path, dodge hazards, and shatter barriers in slow motion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

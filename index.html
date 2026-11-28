@@ -1,0 +1,2174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Snake Zigzag</title>
+    <meta name="description" content="Neon isometric arcade game where you guide a glowing snake along an endless diagonal path, dodge hazards, and shatter barriers in slow motion." />
+    <meta property="og:title" content="Snake Zigzag" />
+    <meta property="og:description" content="Neon isometric arcade game where you guide a glowing snake along an endless diagonal path, dodge hazards, and shatter barriers in slow motion." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      /* =====================================================================
+         BASE & THEME STYLES
+         ===================================================================== */
+      :root {
+        --bg-deep: #090617;
+        --bg-surface: #140e2e;
+        --surface-panel: rgba(16, 12, 38, 0.88);
+        --border-subtle: rgba(148, 163, 255, 0.18);
+        --text-primary: #f4f7ff;
+        --text-muted: #9ca3c9;
+        --accent-cyan: #22f3ff;
+        --accent-magenta: #ff2ebd;
+        --accent-gold: #ffd166;
+        --accent-danger: #ff3b5c;
+        --font-display: "Outfit", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+        --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg-deep);
+        color: var(--text-primary);
+        font-family: var(--font-display);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      .app-shell {
+        position: relative;
+        width: 100vw;
+        height: 100dvh;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 28%, #1d1245 0%, #0d0824 55%, #060412 100%);
+      }
+
+      /* Fullscreen responsive canvas */
+      #gameCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+
+      /* =====================================================================
+         HUD OVERLAY (MINIMAL, ZERO-OCCLUSION)
+         ===================================================================== */
+      .hud {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+          max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        z-index: 30;
+      }
+
+      .hud-top {
+        width: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .score-cluster {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        transition: opacity 180ms ease;
+      }
+
+      .score-cluster.is-hidden {
+        opacity: 0;
+      }
+
+      .score-value {
+        font-size: clamp(2rem, 6vw, 2.75rem);
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-primary);
+        text-shadow: 0 0 18px rgba(34, 243, 255, 0.35);
+      }
+
+      .score-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.02em;
+      }
+
+      .hud-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        pointer-events: auto;
+      }
+
+      .icon-btn {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        border: 1px solid var(--border-subtle);
+        background: rgba(16, 12, 38, 0.72);
+        color: var(--text-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+
+      .icon-btn:hover {
+        background: rgba(34, 243, 255, 0.14);
+        border-color: rgba(34, 243, 255, 0.45);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.94);
+      }
+
+      .icon-btn:focus-visible,
+      .btn-primary:focus-visible,
+      .btn-secondary:focus-visible {
+        outline: 2px solid var(--accent-cyan);
+        outline-offset: 2px;
+      }
+
+      .icon-btn svg {
+        width: 20px;
+        height: 20px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .icon-btn.is-hidden {
+        display: none;
+      }
+
+      /* =====================================================================
+         OVERLAY SCREENS (START, PAUSE, GAME OVER)
+         ===================================================================== */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        z-index: 20;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .overlay.is-visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .overlay-backdrop {
+        background: rgba(7, 5, 19, 0.62);
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 390px;
+        padding: 32px 26px;
+        border-radius: 20px;
+        background: var(--surface-panel);
+        border: 1px solid var(--border-subtle);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 20px;
+        transform: translateY(10px) scale(0.98);
+        transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .overlay.is-visible .panel {
+        transform: translateY(0) scale(1);
+      }
+
+      .title-lockup {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .title-svg {
+        width: 100%;
+        max-width: 290px;
+        height: auto;
+        overflow: visible;
+      }
+
+      .subtitle {
+        font-size: 0.95rem;
+        line-height: 1.45;
+        color: var(--text-muted);
+        max-width: 28ch;
+      }
+
+      .stats-row {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        padding: 14px 0;
+        border-top: 1px solid rgba(148, 163, 255, 0.14);
+        border-bottom: 1px solid rgba(148, 163, 255, 0.14);
+      }
+
+      .stat-block {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .stat-block.is-single {
+        grid-column: span 2;
+      }
+
+      .stat-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        letter-spacing: 0.03em;
+      }
+
+      .stat-num {
+        font-size: 2rem;
+        font-weight: 800;
+        line-height: 1.05;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-primary);
+      }
+
+      .stat-num.is-accent {
+        color: var(--accent-cyan);
+      }
+
+      .new-best-note {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--accent-gold);
+        letter-spacing: 0.04em;
+        min-height: 1.2em;
+      }
+
+      .actions-stack {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .btn-primary {
+        width: 100%;
+        min-height: 48px;
+        padding: 13px 24px;
+        border: none;
+        border-radius: 12px;
+        font-family: inherit;
+        font-size: 1.02rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: #060814;
+        background: linear-gradient(135deg, var(--accent-cyan) 0%, #6bf9ff 50%, var(--accent-magenta) 130%);
+        cursor: pointer;
+        box-shadow: 0 10px 26px rgba(34, 243, 255, 0.25);
+        transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+        white-space: nowrap;
+      }
+
+      .btn-primary:hover {
+        filter: brightness(1.08);
+      }
+
+      .btn-primary:active {
+        transform: scale(0.97);
+      }
+
+      .btn-secondary {
+        width: 100%;
+        min-height: 44px;
+        padding: 11px 20px;
+        border-radius: 12px;
+        border: 1px solid var(--border-subtle);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 140ms ease, transform 140ms ease;
+        white-space: nowrap;
+      }
+
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+
+      .btn-secondary:active {
+        transform: scale(0.97);
+      }
+
+      .control-hint {
+        font-size: 0.8rem;
+        line-height: 1.45;
+        color: var(--text-muted);
+      }
+
+      .panel-heading {
+        font-size: 1.75rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+      }
+
+      .panel-heading.is-gameover {
+        color: var(--accent-magenta);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .overlay,
+        .panel,
+        .btn-primary,
+        .btn-secondary,
+        .icon-btn {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-shell" id="appShell">
+      <canvas id="gameCanvas" aria-label="Snake Zigzag Playfield"></canvas>
+
+      <!-- Minimal HUD Overlay -->
+      <div class="hud">
+        <div class="hud-top">
+          <div class="score-cluster is-hidden" id="hudScoreCluster">
+            <div class="score-value" id="hudScore">0</div>
+            <div class="score-meta">
+              <span id="hudLevel">Level 1</span>
+              <span aria-hidden="true">·</span>
+              <span id="hudLength">Length 6</span>
+            </div>
+          </div>
+
+          <div class="hud-controls">
+            <button
+              type="button"
+              class="icon-btn"
+              id="muteBtn"
+              aria-label="Mute sound"
+              title="Mute sound (M)"
+            >
+              <!-- Speaker On SVG -->
+              <svg id="iconSoundOn" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+              <!-- Speaker Muted SVG -->
+              <svg id="iconSoundOff" viewBox="0 0 24 24" style="display: none" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              class="icon-btn is-hidden"
+              id="pauseBtn"
+              aria-label="Pause game"
+              title="Pause (P / Esc)"
+            >
+              <svg id="iconPause" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16"></rect>
+                <rect x="14" y="4" width="4" height="16"></rect>
+              </svg>
+              <svg id="iconPlay" viewBox="0 0 24 24" style="display: none" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Start Screen -->
+      <section class="overlay is-visible" id="startOverlay" aria-label="Start Screen">
+        <div class="panel">
+          <div class="title-lockup">
+            <svg class="title-svg" viewBox="0 0 320 96" role="img" aria-label="Snake Zigzag">
+              <defs>
+                <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#22f3ff" />
+                  <stop offset="55%" stop-color="#a68dff" />
+                  <stop offset="100%" stop-color="#ff2ebd" />
+                </linearGradient>
+              </defs>
+              <!-- Decorative isometric zigzag ribbon icon -->
+              <path
+                d="M126 16 L148 4 L170 16 L192 4"
+                fill="none"
+                stroke="url(#titleGrad)"
+                stroke-width="4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <text
+                x="160"
+                y="54"
+                text-anchor="middle"
+                fill="#f4f7ff"
+                font-size="34"
+                font-weight="800"
+                letter-spacing="2"
+              >
+                SNAKE
+              </text>
+              <text
+                x="160"
+                y="86"
+                text-anchor="middle"
+                fill="url(#titleGrad)"
+                font-size="30"
+                font-weight="800"
+                letter-spacing="5"
+              >
+                ZIGZAG
+              </text>
+            </svg>
+            <p class="subtitle">
+              Switch diagonals to stay on the glowing ridge, gather orbs, and shatter red barriers.
+            </p>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat-block is-single">
+              <span class="stat-label">High Score</span>
+              <span class="stat-num is-accent" id="startHighScore">0</span>
+            </div>
+          </div>
+
+          <div class="actions-stack">
+            <button type="button" class="btn-primary" id="startBtn">Tap to Start</button>
+          </div>
+
+          <p class="control-hint">
+            Tap / Click / Space to Zigzag · Swipe, Tap Edge, or Arrow Keys on Barriers
+          </p>
+        </div>
+      </section>
+
+      <!-- Pause Screen -->
+      <section class="overlay overlay-backdrop" id="pauseOverlay" aria-label="Pause Menu">
+        <div class="panel">
+          <h2 class="panel-heading">Paused</h2>
+          <p class="subtitle">Take a breather before jumping back onto the ridge.</p>
+          <div class="actions-stack">
+            <button type="button" class="btn-primary" id="resumeBtn">Resume</button>
+            <button type="button" class="btn-secondary" id="pauseRestartBtn">Restart Run</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Screen -->
+      <section class="overlay overlay-backdrop" id="gameOverOverlay" aria-label="Game Over Screen">
+        <div class="panel">
+          <h2 class="panel-heading is-gameover">Game Over</h2>
+          <div class="new-best-note" id="newBestNote"></div>
+
+          <div class="stats-row">
+            <div class="stat-block">
+              <span class="stat-label">Final Score</span>
+              <span class="stat-num" id="finalScore">0</span>
+            </div>
+            <div class="stat-block">
+              <span class="stat-label">High Score</span>
+              <span class="stat-num is-accent" id="finalHighScore">0</span>
+            </div>
+          </div>
+
+          <div class="actions-stack">
+            <button type="button" class="btn-primary" id="playAgainBtn">Play Again</button>
+          </div>
+          <p class="control-hint" id="deathReasonHint"></p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        "use strict";
+
+        /* ===================================================================
+           1. CONFIGURATION & PALETTE (Tweak speed, colors, and difficulty here)
+           =================================================================== */
+        const CONFIG = {
+          // Isometric tile geometry (world pixels)
+          tileHalfW: 32,
+          tileHalfH: 18,
+          tileDepth: 16,
+
+          // Speed & progression (grid units per second)
+          baseSpeed: 3.15,          // Starting forward speed
+          speedPerPoint: 0.032,     // Gradual speed gain per point scored
+          speedPerLevel: 0.22,      // Extra bump every 10 points (Level Up)
+          maxSpeed: 6.4,            // Maximum speed cap
+          pointsPerLevel: 10,       // Points required per level-up trigger
+
+          // Snake visual & physics
+          initialSegments: 6,
+          maxSegments: 65,
+          segmentSpacing: 0.26,     // Grid units between tail segments
+          headRadius: 11,           // Pixels at base scale
+          walkMargin: 0.54,         // Tile edge forgiveness (> 0.50 feels fair)
+
+          // Path generation & difficulty
+          safeStartSteps: 6,        // Guaranteed obstacle-free starting runway
+          minStraightLen: 3,        // Minimum straight steps before a turn
+          maxStraightLen: 7,        // Maximum straight steps before a turn
+          obstacleBaseChance: 0.14, // Starting probability of a block or gap
+          obstacleMaxChance: 0.30,  // Cap probability at high levels
+          foodChance: 0.48,         // Chance of placing food on a straightaway
+          gemRatio: 0.22,           // Fraction of food that spawns as +2 gems
+
+          // Spiked Barrier Slow-Mo QTE Mechanic
+          barrierMinInterval: 24,   // Minimum path steps between spiked barriers
+          barrierMaxInterval: 34,   // Maximum path steps between spiked barriers
+          barrierTriggerDist: 2.5,  // Grid distance at which slow-mo activates
+          barrierSlowScale: 0.20,   // Time slows to 20% during QTE
+          barrierQteDuration: 1.50, // Countdown duration in real seconds
+          barrierBonusPoints: 3,    // Points awarded for smashing a barrier
+          swipeThresholdPx: 26,     // Minimum touch/drag distance to register swipe
+
+          // Storage keys
+          highScoreKey: "snake_zigzag_high_score_v1",
+          muteKey: "snake_zigzag_muted_v1",
+
+          // Neon Night Palette
+          colors: {
+            bgTop: "#090617",
+            bgBottom: "#170e36",
+            gridLine: "rgba(120, 108, 255, 0.08)",
+            tileTopA: "#251c54",
+            tileTopB: "#2d2363",
+            tileTopGlow: "rgba(34, 243, 255, 0.14)",
+            tileLeft: "#161038",
+            tileRight: "#110c2b",
+            tileEdge: "rgba(140, 165, 255, 0.24)",
+            snakeHead: "#22f3ff",
+            snakeTail: "#ff2ebd",
+            snakeEye: "#070914",
+            orbCore: "#ffffff",
+            orbGlow: "#22f3ff",
+            gemCore: "#fff0b3",
+            gemGlow: "#ffd166",
+            blockTop: "#ff3b5c",
+            blockLeft: "#9e1938",
+            blockRight: "#751028",
+            barrierSpike: "#ff2952",
+            barrierGlow: "rgba(255, 41, 82, 0.55)",
+            qteRingBg: "rgba(255, 255, 255, 0.16)",
+            qteRingActive: "#22f3ff",
+            qteRingUrgent: "#ff3b5c",
+          },
+        };
+
+        /* ===================================================================
+           2. GAME STATE
+           =================================================================== */
+        const STATE = {
+          mode: "START", // "START" | "PLAYING" | "PAUSED" | "DYING" | "GAMEOVER"
+          score: 0,
+          highScore: loadHighScore(),
+          isNewBest: false,
+          level: 1,
+          muted: loadMutePreference(),
+          deathReason: "",
+
+          // Time & feedback
+          timeScale: 1.0,
+          hitstopTimer: 0,
+          shakeMag: 0,
+          deathTimer: 0,
+          fadeAlpha: 0,
+          levelUpBannerTimer: 0,
+          levelUpFlashTimer: 0,
+          lastGameOverAt: 0,
+
+          // Snake state in isometric (u, v) grid space
+          snake: {
+            u: 0,
+            v: 0,
+            dir: "U", // "U" = Up-Right (+u), "V" = Up-Left (+v)
+            segments: CONFIG.initialSegments,
+            trail: [], // High-resolution [{u, v}] history from tail to head
+            speed: CONFIG.baseSpeed,
+          },
+
+          // Camera world pixel position
+          camera: {
+            x: 0,
+            y: 0,
+          },
+
+          // Procedural path & entities
+          path: {
+            tiles: new Map(),     // key "u,v" -> { u, v, step, isGap }
+            items: [],            // { id, u, v, type: "orb"|"gem", collected, phase }
+            blocks: [],           // { u, v, step }
+            barriers: [],         // { id, u, v, axis, step, requiredDir, broken, triggered, breakAnim }
+            genU: 0,
+            genV: 0,
+            genDir: "U",
+            genStep: 0,
+            nextBarrierStep: 22,
+            lastObstacleStep: -10,
+          },
+
+          // Slow-mo directional barrier QTE
+          qte: {
+            active: false,
+            barrierId: null,
+            requiredDir: "UP", // "LEFT" | "RIGHT" | "UP" | "DOWN"
+            timer: 0,
+            duration: CONFIG.barrierQteDuration,
+            pulse: 0,
+          },
+
+          // Pooled visual particles & floating texts
+          particles: [],
+          popups: [],
+          stars: [],
+        };
+
+        function loadHighScore() {
+          try {
+            const val = parseInt(localStorage.getItem(CONFIG.highScoreKey) || "0", 10);
+            return Number.isFinite(val) && val > 0 ? val : 0;
+          } catch {
+            return 0;
+          }
+        }
+
+        function saveHighScore(val) {
+          try {
+            localStorage.setItem(CONFIG.highScoreKey, String(val));
+          } catch {
+            // Ignore storage restriction errors
+          }
+        }
+
+        function loadMutePreference() {
+          try {
+            return localStorage.getItem(CONFIG.muteKey) === "true";
+          } catch {
+            return false;
+          }
+        }
+
+        function saveMutePreference(muted) {
+          try {
+            localStorage.setItem(CONFIG.muteKey, String(muted));
+          } catch {
+            // Ignore storage restriction errors
+          }
+        }
+
+        /* ===================================================================
+           3. AUDIO ENGINE (WEB AUDIO API)
+           =================================================================== */
+        const AudioFX = (() => {
+          let ctx = null;
+
+          function ensureContext() {
+            if (STATE.muted) return null;
+            if (!ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return null;
+              ctx = new AudioCtx();
+            }
+            if (ctx.state === "suspended") {
+              ctx.resume().catch(() => {});
+            }
+            return ctx;
+          }
+
+          function playTone(freq, endFreq, duration, type = "sine", gainVal = 0.14, delay = 0) {
+            const c = ensureContext();
+            if (!c) return;
+            const now = c.currentTime + delay;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (endFreq !== freq) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+            }
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+          }
+
+          return {
+            unlock: ensureContext,
+            turn(dir) {
+              const f = dir === "U" ? 520 : 410;
+              playTone(f, f * 1.18, 0.075, "triangle", 0.11);
+            },
+            collect(isGem) {
+              if (isGem) {
+                playTone(660, 880, 0.09, "sine", 0.14, 0);
+                playTone(880, 1175, 0.11, "sine", 0.14, 0.055);
+                playTone(1175, 1568, 0.14, "triangle", 0.12, 0.11);
+              } else {
+                playTone(587, 880, 0.11, "sine", 0.13, 0);
+                playTone(880, 1046, 0.12, "triangle", 0.10, 0.045);
+              }
+            },
+            levelUp() {
+              const notes = [523.25, 659.25, 783.99, 1046.5];
+              notes.forEach((n, idx) => {
+                playTone(n, n * 1.02, 0.16, "triangle", 0.13, idx * 0.065);
+              });
+            },
+            barrierAlert() {
+              playTone(220, 140, 0.22, "sawtooth", 0.09, 0);
+              playTone(440, 390, 0.18, "sine", 0.08, 0.03);
+            },
+            barrierBreak() {
+              playTone(130, 52, 0.24, "sawtooth", 0.18, 0);
+              playTone(520, 1040, 0.14, "triangle", 0.15, 0.02);
+              playTone(780, 1560, 0.18, "sine", 0.12, 0.07);
+            },
+            gameOver() {
+              playTone(300, 95, 0.34, "sawtooth", 0.16, 0);
+              playTone(180, 62, 0.42, "triangle", 0.16, 0.08);
+            },
+          };
+        })();
+
+        /* ===================================================================
+           4. PATH GENERATION
+           =================================================================== */
+        function tileKey(u, v) {
+          return `${u},${v}`;
+        }
+
+        function gridToWorld(u, v) {
+          return {
+            x: (u - v) * CONFIG.tileHalfW,
+            y: -(u + v) * CONFIG.tileHalfH,
+          };
+        }
+
+        function addTile(u, v, step, isGap = false) {
+          const key = tileKey(u, v);
+          if (!STATE.path.tiles.has(key)) {
+            STATE.path.tiles.set(key, { u, v, step, isGap });
+          }
+        }
+
+        function resetWorld() {
+          STATE.path.tiles.clear();
+          STATE.path.items = [];
+          STATE.path.blocks = [];
+          STATE.path.barriers = [];
+          STATE.path.genU = 0;
+          STATE.path.genV = 0;
+          STATE.path.genDir = "U";
+          STATE.path.genStep = 0;
+          STATE.path.nextBarrierStep = 22;
+          STATE.path.lastObstacleStep = -10;
+
+          // Build a cozy 3x3 starting landing pad so the opening is rock-solid
+          for (let u = -1; u <= 1; u++) {
+            for (let v = -1; v <= 1; v++) {
+              addTile(u, v, 0, false);
+            }
+          }
+          STATE.path.genU = 1;
+          STATE.path.genV = 0;
+          STATE.path.genDir = "U";
+          STATE.path.genStep = 1;
+
+          // Reset snake at center of landing pad moving Up-Right (+u)
+          STATE.snake.u = 0;
+          STATE.snake.v = 0;
+          STATE.snake.dir = "U";
+          STATE.snake.segments = CONFIG.initialSegments;
+          STATE.snake.speed = CONFIG.baseSpeed;
+          STATE.snake.trail = [];
+          for (let i = CONFIG.initialSegments * 6; i >= 0; i--) {
+            STATE.snake.trail.push({
+              u: -i * 0.05,
+              v: 0,
+            });
+          }
+
+          const headWorld = gridToWorld(0, 0);
+          STATE.camera.x = headWorld.x;
+          STATE.camera.y = headWorld.y;
+
+          STATE.qte.active = false;
+          STATE.qte.barrierId = null;
+          STATE.particles = [];
+          STATE.popups = [];
+
+          // Pre-generate initial path ahead
+          ensurePathAhead();
+        }
+
+        function generateSegment() {
+          const p = STATE.path;
+          const isOpening = p.genStep < CONFIG.safeStartSteps;
+          const willSpawnBarrier = !isOpening && p.genStep >= p.nextBarrierStep;
+
+          const minLen = willSpawnBarrier ? 6 : CONFIG.minStraightLen;
+          const maxLen = Math.max(minLen, CONFIG.maxStraightLen - Math.floor(STATE.level * 0.25));
+          const runLen = isOpening
+            ? 5
+            : minLen + Math.floor(Math.random() * (maxLen - minLen + 1));
+
+          const barrierLocalIdx = willSpawnBarrier ? Math.floor(runLen / 2) : -1;
+          let foodPlacedInRun = false;
+
+          for (let i = 0; i < runLen; i++) {
+            if (p.genDir === "U") {
+              p.genU += 1;
+            } else {
+              p.genV += 1;
+            }
+            p.genStep += 1;
+
+            // Current 2-lane tile coordinates
+            const lane0 = { u: p.genU, v: p.genV };
+            const lane1 = p.genDir === "U"
+              ? { u: p.genU, v: p.genV + 1 }
+              : { u: p.genU + 1, v: p.genV };
+
+            const isMiddle = i >= 2 && i <= runLen - 3;
+            const nearBarrier =
+              barrierLocalIdx !== -1 && Math.abs(i - barrierLocalIdx) <= 2;
+
+            // Spawn Spiked Barrier across BOTH lanes
+            if (i === barrierLocalIdx) {
+              addTile(lane0.u, lane0.v, p.genStep, false);
+              addTile(lane1.u, lane1.v, p.genStep, false);
+
+              const dirs = ["LEFT", "RIGHT", "UP", "DOWN"];
+              const requiredDir = dirs[Math.floor(Math.random() * dirs.length)];
+              p.barriers.push({
+                id: p.genStep,
+                u: (lane0.u + lane1.u) * 0.5,
+                v: (lane0.v + lane1.v) * 0.5,
+                axis: p.genDir,
+                step: p.genStep,
+                requiredDir,
+                broken: false,
+                triggered: false,
+                breakAnim: 0,
+              });
+              p.nextBarrierStep =
+                p.genStep +
+                CONFIG.barrierMinInterval +
+                Math.floor(Math.random() * (CONFIG.barrierMaxInterval - CONFIG.barrierMinInterval + 1));
+              p.lastObstacleStep = p.genStep + 2;
+              continue;
+            }
+
+            // Decide if a regular obstacle (block or gap) spawns on 1 of the 2 lanes
+            let blockedLane = -1;
+            let obstacleType = null;
+            const obsChance = Math.min(
+              CONFIG.obstacleMaxChance,
+              CONFIG.obstacleBaseChance + (STATE.level - 1) * 0.022
+            );
+
+            if (
+              !isOpening &&
+              isMiddle &&
+              !nearBarrier &&
+              p.genStep - p.lastObstacleStep >= 3 &&
+              Math.random() < obsChance
+            ) {
+              blockedLane = Math.random() < 0.5 ? 0 : 1;
+              obstacleType = Math.random() < 0.56 ? "block" : "gap";
+              p.lastObstacleStep = p.genStep;
+            }
+
+            addTile(lane0.u, lane0.v, p.genStep, blockedLane === 0 && obstacleType === "gap");
+            addTile(lane1.u, lane1.v, p.genStep, blockedLane === 1 && obstacleType === "gap");
+
+            if (blockedLane === 0 && obstacleType === "block") {
+              p.blocks.push({ u: lane0.u, v: lane0.v, step: p.genStep });
+            } else if (blockedLane === 1 && obstacleType === "block") {
+              p.blocks.push({ u: lane1.u, v: lane1.v, step: p.genStep });
+            }
+
+            // Spawn food orb or gem on a guaranteed safe tile
+            if (
+              !foodPlacedInRun &&
+              !nearBarrier &&
+              i >= 1 &&
+              i <= runLen - 2 &&
+              Math.random() < CONFIG.foodChance
+            ) {
+              let safeLane = Math.random() < 0.5 ? 0 : 1;
+              if (safeLane === blockedLane) safeLane = 1 - safeLane;
+              const target = safeLane === 0 ? lane0 : lane1;
+              const isGem = p.genStep > 8 && Math.random() < CONFIG.gemRatio;
+              p.items.push({
+                id: p.genStep * 2 + safeLane,
+                u: target.u,
+                v: target.v,
+                type: isGem ? "gem" : "orb",
+                collected: false,
+                phase: Math.random() * Math.PI * 2,
+              });
+              foodPlacedInRun = true;
+            }
+          }
+
+          // Seamlessly pivot 90° in isometric grid space with a 2x2 L-corner
+          if (p.genDir === "U") {
+            p.genU -= 1;
+            p.genV += 1;
+            p.genDir = "V";
+          } else {
+            p.genU += 1;
+            p.genV -= 1;
+            p.genDir = "U";
+          }
+        }
+
+        function ensurePathAhead() {
+          const headProgress = STATE.snake.u + STATE.snake.v;
+          while (STATE.path.genU + STATE.path.genV < headProgress + 42) {
+            generateSegment();
+          }
+
+          // Prune old tiles & entities far behind the camera to keep memory constant
+          const minKeepProgress = headProgress - 26;
+          for (const [key, tile] of STATE.path.tiles) {
+            if (tile.u + tile.v < minKeepProgress) {
+              STATE.path.tiles.delete(key);
+            }
+          }
+          STATE.path.items = STATE.path.items.filter((it) => it.u + it.v >= minKeepProgress);
+          STATE.path.blocks = STATE.path.blocks.filter((b) => b.u + b.v >= minKeepProgress);
+          STATE.path.barriers = STATE.path.barriers.filter((b) => b.u + b.v >= minKeepProgress);
+        }
+
+        /* ===================================================================
+           5. INPUT HANDLING (TAP, CLICK, SPACE, SWIPE, EDGE TAP, ARROW KEYS)
+           =================================================================== */
+        const canvas = document.getElementById("gameCanvas");
+        const pointerState = {
+          active: false,
+          pointerId: null,
+          startX: 0,
+          startY: 0,
+          handledAsSwipe: false,
+        };
+
+        function handleDirectionalInput(dir) {
+          if (STATE.mode !== "PLAYING" || !STATE.qte.active) return;
+
+          if (dir === STATE.qte.requiredDir) {
+            // Success! Smash the barrier in a burst of sparks
+            const barrier = STATE.path.barriers.find((b) => b.id === STATE.qte.barrierId);
+            if (barrier) {
+              barrier.broken = true;
+              barrier.breakAnim = 1.0;
+              const wp = gridToWorld(barrier.u, barrier.v);
+              spawnBurst(wp.x, wp.y - 14, CONFIG.colors.barrierSpike, 22, 220);
+              spawnBurst(wp.x, wp.y - 14, CONFIG.colors.snakeHead, 14, 170);
+              spawnPopup(wp.x, wp.y - 34, `+${CONFIG.barrierBonusPoints}`, "#ffd166");
+            }
+            STATE.qte.active = false;
+            STATE.qte.barrierId = null;
+            STATE.timeScale = 1.0;
+            STATE.hitstopTimer = 0.045;
+            STATE.shakeMag = Math.max(STATE.shakeMag, 8);
+            addScore(CONFIG.barrierBonusPoints);
+            AudioFX.barrierBreak();
+          } else {
+            // Wrong direction ends the game immediately
+            triggerGameOver("Wrong barrier direction!");
+          }
+        }
+
+        function toggleZigzag() {
+          if (STATE.mode !== "PLAYING" || STATE.qte.active) return;
+          STATE.snake.dir = STATE.snake.dir === "U" ? "V" : "U";
+          AudioFX.turn(STATE.snake.dir);
+        }
+
+        function getEdgeDirectionFromTap(clientX, clientY) {
+          const rect = canvas.getBoundingClientRect();
+          const nx = (clientX - (rect.left + rect.width * 0.5)) / (rect.width * 0.5);
+          const ny = (clientY - (rect.top + rect.height * 0.5)) / (rect.height * 0.5);
+          if (Math.abs(nx) > Math.abs(ny)) {
+            return nx < 0 ? "LEFT" : "RIGHT";
+          }
+          return ny < 0 ? "UP" : "DOWN";
+        }
+
+        function onCanvasPointerDown(e) {
+          if (e.button !== undefined && e.button !== 0) return;
+          AudioFX.unlock();
+
+          if (STATE.mode !== "PLAYING") return;
+
+          pointerState.active = true;
+          pointerState.pointerId = e.pointerId;
+          pointerState.startX = e.clientX;
+          pointerState.startY = e.clientY;
+          pointerState.handledAsSwipe = false;
+
+          // During normal play (no QTE), switch zigzag immediately on press for zero latency
+          if (!STATE.qte.active) {
+            toggleZigzag();
+          }
+        }
+
+        function onCanvasPointerMove(e) {
+          if (!pointerState.active || e.pointerId !== pointerState.pointerId) return;
+          if (STATE.mode !== "PLAYING" || !STATE.qte.active || pointerState.handledAsSwipe) return;
+
+          const dx = e.clientX - pointerState.startX;
+          const dy = e.clientY - pointerState.startY;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist >= CONFIG.swipeThresholdPx) {
+            pointerState.handledAsSwipe = true;
+            pointerState.active = false;
+            const dir =
+              Math.abs(dx) > Math.abs(dy)
+                ? dx < 0
+                  ? "LEFT"
+                  : "RIGHT"
+                : dy < 0
+                ? "UP"
+                : "DOWN";
+            handleDirectionalInput(dir);
+          }
+        }
+
+        function onCanvasPointerUp(e) {
+          if (!pointerState.active || e.pointerId !== pointerState.pointerId) return;
+          const wasSwipe = pointerState.handledAsSwipe;
+          pointerState.active = false;
+
+          // If QTE is active and user tapped instead of swiping, use tapped screen edge
+          if (STATE.mode === "PLAYING" && STATE.qte.active && !wasSwipe) {
+            const dir = getEdgeDirectionFromTap(e.clientX, e.clientY);
+            handleDirectionalInput(dir);
+          }
+        }
+
+        function onKeyDown(e) {
+          if (e.repeat) return;
+
+          if (e.code === "KeyM") {
+            toggleMute();
+            return;
+          }
+
+          if (e.code === "Escape" || e.code === "KeyP") {
+            if (STATE.mode === "PLAYING") {
+              pauseGame();
+            } else if (STATE.mode === "PAUSED") {
+              resumeGame();
+            }
+            return;
+          }
+
+          if (STATE.mode === "START" && (e.code === "Space" || e.code === "Enter")) {
+            e.preventDefault();
+            startGame();
+            return;
+          }
+
+          if (STATE.mode === "GAMEOVER" && (e.code === "Space" || e.code === "Enter")) {
+            e.preventDefault();
+            if (performance.now() - STATE.lastGameOverAt > 360) {
+              startGame();
+            }
+            return;
+          }
+
+          if (STATE.mode !== "PLAYING") return;
+
+          if (STATE.qte.active) {
+            const arrowMap = {
+              ArrowLeft: "LEFT",
+              ArrowRight: "RIGHT",
+              ArrowUp: "UP",
+              ArrowDown: "DOWN",
+            };
+            if (arrowMap[e.code]) {
+              e.preventDefault();
+              handleDirectionalInput(arrowMap[e.code]);
+            }
+          } else if (e.code === "Space") {
+            e.preventDefault();
+            AudioFX.unlock();
+            toggleZigzag();
+          }
+        }
+
+        canvas.addEventListener("pointerdown", onCanvasPointerDown);
+        window.addEventListener("pointermove", onCanvasPointerMove);
+        window.addEventListener("pointerup", onCanvasPointerUp);
+        window.addEventListener("pointercancel", () => {
+          pointerState.active = false;
+        });
+        window.addEventListener("keydown", onKeyDown);
+        window.addEventListener("blur", () => {
+          pointerState.active = false;
+          if (STATE.mode === "PLAYING") {
+            pauseGame();
+          }
+        });
+
+        /* ===================================================================
+           6. UPDATE LOOP
+           =================================================================== */
+        function addScore(delta) {
+          const prevLevel = STATE.level;
+          STATE.score += delta;
+          STATE.level = Math.floor(STATE.score / CONFIG.pointsPerLevel) + 1;
+
+          // Update speed gradually + level-up boost
+          const targetSpeed =
+            CONFIG.baseSpeed +
+            STATE.score * CONFIG.speedPerPoint +
+            (STATE.level - 1) * CONFIG.speedPerLevel;
+          STATE.snake.speed = Math.min(CONFIG.maxSpeed, targetSpeed);
+
+          if (STATE.level > prevLevel) {
+            STATE.levelUpBannerTimer = 1.35;
+            STATE.levelUpFlashTimer = 0.45;
+            AudioFX.levelUp();
+            const hw = gridToWorld(STATE.snake.u, STATE.snake.v);
+            spawnBurst(hw.x, hw.y - 12, "#22f3ff", 16, 180);
+            spawnBurst(hw.x, hw.y - 12, "#ff2ebd", 14, 160);
+          }
+
+          updateHud();
+        }
+
+        function isPointOnWalkableTile(u, v) {
+          const cu = Math.round(u);
+          const cv = Math.round(v);
+          for (let du = -1; du <= 1; du++) {
+            for (let dv = -1; dv <= 1; dv++) {
+              const tile = STATE.path.tiles.get(tileKey(cu + du, cv + dv));
+              if (tile && !tile.isGap) {
+                if (
+                  Math.abs(u - tile.u) <= CONFIG.walkMargin &&
+                  Math.abs(v - tile.v) <= CONFIG.walkMargin
+                ) {
+                  return true;
+                }
+              }
+            }
+          }
+          return false;
+        }
+
+        function triggerGameOver(reason) {
+          if (STATE.mode === "DYING" || STATE.mode === "GAMEOVER") return;
+          STATE.mode = "DYING";
+          STATE.qte.active = false;
+          STATE.timeScale = 1.0;
+          STATE.deathTimer = 0.55;
+          STATE.fadeAlpha = 0;
+          STATE.shakeMag = 14;
+          STATE.deathReason = reason || "You left the ridge.";
+
+          if (STATE.score > STATE.highScore) {
+            STATE.highScore = STATE.score;
+            STATE.isNewBest = true;
+            saveHighScore(STATE.highScore);
+          } else {
+            STATE.isNewBest = false;
+          }
+
+          const hw = gridToWorld(STATE.snake.u, STATE.snake.v);
+          spawnBurst(hw.x, hw.y - 10, "#22f3ff", 18, 210);
+          spawnBurst(hw.x, hw.y - 10, "#ff2ebd", 18, 210);
+          AudioFX.gameOver();
+        }
+
+        function spawnBurst(x, y, color, count, maxSpeed) {
+          for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 40 + Math.random() * maxSpeed;
+            const life = 0.35 + Math.random() * 0.45;
+            STATE.particles.push({
+              x,
+              y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 35,
+              size: 2.2 + Math.random() * 3.8,
+              color,
+              life,
+              maxLife: life,
+            });
+          }
+        }
+
+        function spawnPopup(x, y, text, color) {
+          STATE.popups.push({
+            x,
+            y,
+            text,
+            color,
+            life: 0.75,
+            maxLife: 0.75,
+          });
+        }
+
+        function updateParticlesAndPopups(dt) {
+          for (let i = STATE.particles.length - 1; i >= 0; i--) {
+            const pt = STATE.particles[i];
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+            pt.vy += 240 * dt; // subtle gravity
+            pt.life -= dt;
+            if (pt.life <= 0) {
+              STATE.particles.splice(i, 1);
+            }
+          }
+
+          for (let i = STATE.popups.length - 1; i >= 0; i--) {
+            const pop = STATE.popups[i];
+            pop.y -= 42 * dt;
+            pop.life -= dt;
+            if (pop.life <= 0) {
+              STATE.popups.splice(i, 1);
+            }
+          }
+        }
+
+        function update(rawDt) {
+          const dt = Math.min(rawDt, 0.05);
+
+          // Gentle ambient drift on start screen
+          if (STATE.mode === "START") {
+            const t = performance.now() * 0.001;
+            const baseWorld = gridToWorld(1.5, 0.5);
+            STATE.camera.x = baseWorld.x + Math.sin(t * 0.45) * 26;
+            STATE.camera.y = baseWorld.y + Math.cos(t * 0.35) * 16;
+            updateParticlesAndPopups(dt);
+            return;
+          }
+
+          if (STATE.mode === "PAUSED" || STATE.mode === "GAMEOVER") {
+            return;
+          }
+
+          // Decay screen shake & level-up timers
+          if (STATE.shakeMag > 0) {
+            STATE.shakeMag = Math.max(0, STATE.shakeMag - dt * 34);
+          }
+          if (STATE.levelUpBannerTimer > 0) {
+            STATE.levelUpBannerTimer = Math.max(0, STATE.levelUpBannerTimer - dt);
+          }
+          if (STATE.levelUpFlashTimer > 0) {
+            STATE.levelUpFlashTimer = Math.max(0, STATE.levelUpFlashTimer - dt);
+          }
+
+          if (STATE.mode === "DYING") {
+            STATE.deathTimer -= dt;
+            STATE.fadeAlpha = Math.min(0.65, STATE.fadeAlpha + dt * 1.25);
+            updateParticlesAndPopups(dt);
+            if (STATE.deathTimer <= 0) {
+              finishGameOver();
+            }
+            return;
+          }
+
+          // Brief hitstop freeze after shattering a barrier
+          if (STATE.hitstopTimer > 0) {
+            STATE.hitstopTimer -= dt;
+            updateParticlesAndPopups(dt);
+            return;
+          }
+
+          // QTE real-time countdown while world runs at 20% speed
+          if (STATE.qte.active) {
+            STATE.qte.timer -= dt;
+            STATE.qte.pulse += dt * 7;
+            if (STATE.qte.timer <= 0) {
+              triggerGameOver("Too slow on the barrier!");
+              return;
+            }
+          }
+
+          const simDt = dt * STATE.timeScale;
+          const snake = STATE.snake;
+
+          // Advance snake forward along active diagonal
+          const stepDist = snake.speed * simDt;
+          if (snake.dir === "U") {
+            snake.u += stepDist;
+          } else {
+            snake.v += stepDist;
+          }
+
+          // Record exact route breadcrumb trail
+          const lastPt = snake.trail[snake.trail.length - 1];
+          if (!lastPt || Math.hypot(snake.u - lastPt.u, snake.v - lastPt.v) >= 0.03) {
+            snake.trail.push({ u: snake.u, v: snake.v });
+            const maxTrail = snake.segments * 16 + 40;
+            if (snake.trail.length > maxTrail) {
+              snake.trail.splice(0, snake.trail.length - maxTrail);
+            }
+          }
+
+          // Smooth camera tracking
+          const headWorld = gridToWorld(snake.u, snake.v);
+          const camLerp = 1 - Math.exp(-9 * dt);
+          STATE.camera.x += (headWorld.x - STATE.camera.x) * camLerp;
+          STATE.camera.y += (headWorld.y - STATE.camera.y) * camLerp;
+
+          // Extend endless path
+          ensurePathAhead();
+
+          // 1. Check path boundary / gap fall
+          if (!isPointOnWalkableTile(snake.u, snake.v)) {
+            triggerGameOver("Fell off the path!");
+            return;
+          }
+
+          // 2. Check obstacle blocks
+          for (const block of STATE.path.blocks) {
+            if (Math.abs(snake.u - block.u) < 0.34 && Math.abs(snake.v - block.v) < 0.34) {
+              triggerGameOver("Crashed into a hazard block!");
+              return;
+            }
+          }
+
+          // 3. Check Spiked Barriers (Slow-Mo trigger & collision)
+          for (const bar of STATE.path.barriers) {
+            if (bar.breakAnim > 0) {
+              bar.breakAnim = Math.max(0, bar.breakAnim - dt * 3.5);
+            }
+            if (bar.broken) continue;
+
+            const distAlongAxis = bar.axis === "U" ? bar.u - snake.u : bar.v - snake.v;
+            const perpDist =
+              bar.axis === "U" ? Math.abs(snake.v - bar.v) : Math.abs(snake.u - bar.u);
+
+            if (perpDist < 1.35) {
+              if (!bar.triggered && distAlongAxis > 0.25 && distAlongAxis <= CONFIG.barrierTriggerDist) {
+                bar.triggered = true;
+                STATE.qte.active = true;
+                STATE.qte.barrierId = bar.id;
+                STATE.qte.requiredDir = bar.requiredDir;
+                STATE.qte.timer = CONFIG.barrierQteDuration;
+                STATE.qte.duration = CONFIG.barrierQteDuration;
+                STATE.qte.pulse = 0;
+                STATE.timeScale = CONFIG.barrierSlowScale;
+                AudioFX.barrierAlert();
+              } else if (distAlongAxis <= 0.24 && distAlongAxis >= -0.4) {
+                triggerGameOver("Hit the spiked barrier!");
+                return;
+              }
+            }
+          }
+
+          // 4. Check food orbs & gems
+          for (const item of STATE.path.items) {
+            if (item.collected) continue;
+            if (Math.hypot(snake.u - item.u, snake.v - item.v) < 0.56) {
+              item.collected = true;
+              const isGem = item.type === "gem";
+              const pts = isGem ? 2 : 1;
+              if (snake.segments < CONFIG.maxSegments) {
+                snake.segments += 1;
+              }
+              const iw = gridToWorld(item.u, item.v);
+              spawnBurst(
+                iw.x,
+                iw.y - 12,
+                isGem ? CONFIG.colors.gemGlow : CONFIG.colors.orbGlow,
+                isGem ? 18 : 12,
+                160
+              );
+              spawnPopup(iw.x, iw.y - 26, `+${pts}`, isGem ? "#ffd166" : "#22f3ff");
+              AudioFX.collect(isGem);
+              addScore(pts);
+            }
+          }
+
+          updateParticlesAndPopups(dt);
+        }
+
+        /* ===================================================================
+           7. RENDERING
+           =================================================================== */
+        const ctx = canvas.getContext("2d");
+        let viewW = 0;
+        let viewH = 0;
+        let dpr = 1;
+
+        function initStars() {
+          STATE.stars = [];
+          for (let i = 0; i < 65; i++) {
+            STATE.stars.push({
+              x: Math.random(),
+              y: Math.random(),
+              r: 0.7 + Math.random() * 1.6,
+              alpha: 0.15 + Math.random() * 0.45,
+              twinkleSpeed: 0.8 + Math.random() * 2.0,
+            });
+          }
+        }
+
+        function resizeCanvas() {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          viewW = window.innerWidth;
+          viewH = window.innerHeight;
+          canvas.width = Math.floor(viewW * dpr);
+          canvas.height = Math.floor(viewH * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function getSnakeSegmentPositions() {
+          const trail = STATE.snake.trail;
+          const count = STATE.snake.segments;
+          const result = [];
+          if (trail.length === 0) return result;
+
+          // Walk backwards along breadcrumb trail at exact segmentSpacing intervals
+          let tIdx = trail.length - 1;
+          let curU = trail[tIdx].u;
+          let curV = trail[tIdx].v;
+          result.push({ u: curU, v: curV });
+
+          for (let s = 1; s < count; s++) {
+            let remaining = CONFIG.segmentSpacing;
+            while (remaining > 0 && tIdx > 0) {
+              const prev = trail[tIdx - 1];
+              const segLen = Math.hypot(curU - prev.u, curV - prev.v);
+              if (segLen >= remaining && segLen > 1e-6) {
+                const ratio = remaining / segLen;
+                curU -= (curU - prev.u) * ratio;
+                curV -= (curV - prev.v) * ratio;
+                remaining = 0;
+              } else {
+                remaining -= segLen;
+                tIdx -= 1;
+                curU = trail[tIdx].u;
+                curV = trail[tIdx].v;
+              }
+            }
+            result.push({ u: curU, v: curV });
+          }
+          return result;
+        }
+
+        function drawIsoTile(wx, wy, checker, highlight) {
+          const hw = CONFIG.tileHalfW;
+          const hh = CONFIG.tileHalfH;
+          const d = CONFIG.tileDepth;
+
+          // Top diamond face
+          ctx.beginPath();
+          ctx.moveTo(wx, wy - hh);
+          ctx.lineTo(wx + hw, wy);
+          ctx.lineTo(wx, wy + hh);
+          ctx.lineTo(wx - hw, wy);
+          ctx.closePath();
+          ctx.fillStyle = checker ? CONFIG.colors.tileTopA : CONFIG.colors.tileTopB;
+          ctx.fill();
+
+          if (highlight) {
+            ctx.fillStyle = CONFIG.colors.tileTopGlow;
+            ctx.fill();
+          }
+
+          ctx.strokeStyle = CONFIG.colors.tileEdge;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // Left extruded 3D face
+          ctx.beginPath();
+          ctx.moveTo(wx - hw, wy);
+          ctx.lineTo(wx, wy + hh);
+          ctx.lineTo(wx, wy + hh + d);
+          ctx.lineTo(wx - hw, wy + d);
+          ctx.closePath();
+          ctx.fillStyle = CONFIG.colors.tileLeft;
+          ctx.fill();
+
+          // Right extruded 3D face
+          ctx.beginPath();
+          ctx.moveTo(wx + hw, wy);
+          ctx.lineTo(wx, wy + hh);
+          ctx.lineTo(wx, wy + hh + d);
+          ctx.lineTo(wx + hw, wy + d);
+          ctx.closePath();
+          ctx.fillStyle = CONFIG.colors.tileRight;
+          ctx.fill();
+        }
+
+        function drawObstacleBlock(wx, wy, pulse) {
+          const hw = CONFIG.tileHalfW * 0.52;
+          const hh = CONFIG.tileHalfH * 0.52;
+          const h = 20;
+
+          // Soft shadow on tile
+          ctx.beginPath();
+          ctx.ellipse(wx, wy + 2, hw * 0.9, hh * 0.9, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+          ctx.fill();
+
+          // Left face
+          ctx.beginPath();
+          ctx.moveTo(wx - hw, wy - h);
+          ctx.lineTo(wx, wy + hh - h);
+          ctx.lineTo(wx, wy + hh);
+          ctx.lineTo(wx - hw, wy);
+          ctx.closePath();
+          ctx.fillStyle = CONFIG.colors.blockLeft;
+          ctx.fill();
+
+          // Right face
+          ctx.beginPath();
+          ctx.moveTo(wx + hw, wy - h);
+          ctx.lineTo(wx, wy + hh - h);
+          ctx.lineTo(wx, wy + hh);
+          ctx.lineTo(wx + hw, wy);
+          ctx.closePath();
+          ctx.fillStyle = CONFIG.colors.blockRight;
+          ctx.fill();
+
+          // Top glowing face
+          ctx.beginPath();
+          ctx.moveTo(wx, wy - hh - h);
+          ctx.lineTo(wx + hw, wy - h);
+          ctx.lineTo(wx, wy + hh - h);
+          ctx.lineTo(wx - hw, wy - h);
+          ctx.closePath();
+          ctx.fillStyle = CONFIG.colors.blockTop;
+          ctx.fill();
+
+          ctx.strokeStyle = `rgba(255, 190, 200, ${0.45 + 0.35 * Math.sin(pulse)})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        function drawSpikedBarrier(bar, time) {
+          if (bar.broken && bar.breakAnim <= 0) return;
+
+          const p0 =
+            bar.axis === "U"
+              ? gridToWorld(bar.u, bar.v - 0.88)
+              : gridToWorld(bar.u - 0.88, bar.v);
+          const p1 =
+            bar.axis === "U"
+              ? gridToWorld(bar.u, bar.v + 0.88)
+              : gridToWorld(bar.u + 0.88, bar.v);
+
+          ctx.save();
+          if (bar.broken) {
+            ctx.globalAlpha = bar.breakAnim;
+          }
+
+          // Pulsing red danger laser beam across the full path width
+          const glowPulse = 0.7 + 0.3 * Math.sin(time * 9);
+          ctx.shadowColor = CONFIG.colors.barrierSpike;
+          ctx.shadowBlur = 18 * glowPulse;
+
+          // Base bar
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y - 6);
+          ctx.lineTo(p1.x, p1.y - 6);
+          ctx.strokeStyle = CONFIG.colors.barrierSpike;
+          ctx.lineWidth = 8;
+          ctx.lineCap = "round";
+          ctx.stroke();
+
+          // Spikes along the barrier
+          const spikeCount = 5;
+          for (let i = 0; i < spikeCount; i++) {
+            const t = (i + 0.5) / spikeCount;
+            const sx = p0.x + (p1.x - p0.x) * t;
+            const sy = p0.y + (p1.y - p0.y) * t - 6;
+            ctx.beginPath();
+            ctx.moveTo(sx - 6, sy + 2);
+            ctx.lineTo(sx, sy - 20);
+            ctx.lineTo(sx + 6, sy + 2);
+            ctx.closePath();
+            ctx.fillStyle = "#ff5e7e";
+            ctx.fill();
+            ctx.strokeStyle = "#fff0f3";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        function drawCollectible(item, time) {
+          const wp = gridToWorld(item.u, item.v);
+          const bob = Math.sin(time * 4.5 + item.phase) * 4;
+          const cy = wp.y - 12 + bob;
+
+          // Floor shadow
+          ctx.beginPath();
+          ctx.ellipse(wp.x, wp.y + 1, 9, 5, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+          ctx.fill();
+
+          ctx.save();
+          if (item.type === "gem") {
+            ctx.shadowColor = CONFIG.colors.gemGlow;
+            ctx.shadowBlur = 16;
+            const rot = Math.sin(time * 3 + item.phase) * 0.25;
+            ctx.translate(wp.x, cy);
+            ctx.rotate(rot);
+            ctx.beginPath();
+            ctx.moveTo(0, -11);
+            ctx.lineTo(9, 0);
+            ctx.lineTo(0, 11);
+            ctx.lineTo(-9, 0);
+            ctx.closePath();
+            ctx.fillStyle = CONFIG.colors.gemGlow;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(0, -6);
+            ctx.lineTo(4.5, 0);
+            ctx.lineTo(0, 6);
+            ctx.lineTo(-4.5, 0);
+            ctx.closePath();
+            ctx.fillStyle = CONFIG.colors.gemCore;
+            ctx.fill();
+          } else {
+            ctx.shadowColor = CONFIG.colors.orbGlow;
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(wp.x, cy, 7.5, 0, Math.PI * 2);
+            ctx.fillStyle = CONFIG.colors.orbGlow;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(wp.x - 1.5, cy - 1.5, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = CONFIG.colors.orbCore;
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        function lerpColorHex(hexA, hexB, t) {
+          const a = parseInt(hexA.slice(1), 16);
+          const b = parseInt(hexB.slice(1), 16);
+          const r1 = (a >> 16) & 255, g1 = (a >> 8) & 255, b1 = a & 255;
+          const r2 = (b >> 16) & 255, g2 = (b >> 8) & 255, b2 = b & 255;
+          const r = Math.round(r1 + (r2 - r1) * t);
+          const g = Math.round(g1 + (g2 - g1) * t);
+          const bl = Math.round(b1 + (b2 - b1) * t);
+          return `rgb(${r}, ${g}, ${bl})`;
+        }
+
+        function drawSnake() {
+          const segs = getSnakeSegmentPositions();
+          if (segs.length === 0) return;
+
+          const worldSegs = segs.map((s) => gridToWorld(s.u, s.v));
+
+          // Ground shadow under snake body
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          worldSegs.forEach((p, idx) => {
+            if (idx === 0) ctx.moveTo(p.x, p.y + 3);
+            else ctx.lineTo(p.x, p.y + 3);
+          });
+          ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
+          ctx.lineWidth = CONFIG.headRadius * 1.6;
+          ctx.stroke();
+          ctx.restore();
+
+          // Draw smooth curved overlapping segments from tail to head
+          ctx.save();
+          for (let i = worldSegs.length - 1; i >= 0; i--) {
+            const p = worldSegs[i];
+            const ratio = i / Math.max(1, worldSegs.length - 1); // 0 = head, 1 = tail
+            const radius = CONFIG.headRadius * (1 - ratio * 0.55);
+            const color = lerpColorHex(CONFIG.colors.snakeHead, CONFIG.colors.snakeTail, ratio);
+
+            if (i < worldSegs.length - 1) {
+              const next = worldSegs[i + 1];
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y - 6);
+              ctx.lineTo(next.x, next.y - 6);
+              ctx.strokeStyle = color;
+              ctx.lineWidth = radius * 1.9;
+              ctx.lineCap = "round";
+              ctx.stroke();
+            }
+
+            if (i === 0) {
+              ctx.shadowColor = CONFIG.colors.snakeHead;
+              ctx.shadowBlur = 18;
+            } else {
+              ctx.shadowBlur = 0;
+            }
+
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - 6, radius, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+          }
+
+          // Stylized eyes on the head oriented along active diagonal
+          const head = worldSegs[0];
+          const lookX = STATE.snake.dir === "U" ? 4.5 : -4.5;
+          const lookY = -2.5;
+          const perpX = STATE.snake.dir === "U" ? 2.8 : -2.8;
+          const perpY = 3.2;
+
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = CONFIG.colors.snakeEye;
+          ctx.beginPath();
+          ctx.arc(head.x + lookX - perpX, head.y - 6 + lookY - perpY, 2.3, 0, Math.PI * 2);
+          ctx.arc(head.x + lookX + perpX, head.y - 6 + lookY + perpY, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Bright specular dot in eyes
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(head.x + lookX - perpX + 0.6, head.y - 6 + lookY - perpY - 0.6, 0.9, 0, Math.PI * 2);
+          ctx.arc(head.x + lookX + perpX + 0.6, head.y - 6 + lookY + perpY - 0.6, 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function drawQteOverlay() {
+          if (!STATE.qte.active) return;
+
+          const progress = Math.max(0, STATE.qte.timer / STATE.qte.duration);
+          const cx = viewW * 0.5;
+          const cy = viewH * 0.36;
+          const radius = Math.min(72, viewW * 0.16);
+          const isUrgent = progress < 0.38;
+          const activeColor = isUrgent ? CONFIG.colors.qteRingUrgent : CONFIG.colors.qteRingActive;
+
+          // Subtle slow-mo edge tint
+          ctx.save();
+          const vig = ctx.createRadialGradient(cx, cy, radius * 1.4, cx, cy, Math.max(viewW, viewH) * 0.72);
+          vig.addColorStop(0, "rgba(10, 8, 28, 0)");
+          vig.addColorStop(1, "rgba(255, 41, 82, 0.22)");
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, viewW, viewH);
+
+          // Highlight the target edge subtly so edge-tapping feels intuitive
+          const edgeAlpha = 0.16 + 0.12 * Math.sin(STATE.qte.pulse);
+          ctx.fillStyle = `rgba(34, 243, 255, ${edgeAlpha})`;
+          if (STATE.qte.requiredDir === "LEFT") ctx.fillRect(0, 0, 12, viewH);
+          if (STATE.qte.requiredDir === "RIGHT") ctx.fillRect(viewW - 12, 0, 12, viewH);
+          if (STATE.qte.requiredDir === "UP") ctx.fillRect(0, 0, viewW, 12);
+          if (STATE.qte.requiredDir === "DOWN") ctx.fillRect(0, viewH - 12, viewW, 12);
+
+          // Backing disc
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius + 12, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(9, 6, 23, 0.84)";
+          ctx.fill();
+
+          // Track ring
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.strokeStyle = CONFIG.colors.qteRingBg;
+          ctx.lineWidth = 9;
+          ctx.stroke();
+
+          // Countdown arc
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * progress);
+          ctx.strokeStyle = activeColor;
+          ctx.shadowColor = activeColor;
+          ctx.shadowBlur = 16;
+          ctx.lineWidth = 9;
+          ctx.lineCap = "round";
+          ctx.stroke();
+
+          // Large Arrow Icon
+          ctx.save();
+          ctx.translate(cx, cy);
+          const rotMap = { UP: 0, RIGHT: Math.PI * 0.5, DOWN: Math.PI, LEFT: -Math.PI * 0.5 };
+          ctx.rotate(rotMap[STATE.qte.requiredDir]);
+          const s = radius * 0.46;
+          ctx.beginPath();
+          ctx.moveTo(0, -s);
+          ctx.lineTo(s * 0.72, -s * 0.12);
+          ctx.lineTo(s * 0.28, -s * 0.12);
+          ctx.lineTo(s * 0.28, s * 0.9);
+          ctx.lineTo(-s * 0.28, s * 0.9);
+          ctx.lineTo(-s * 0.28, -s * 0.12);
+          ctx.lineTo(-s * 0.72, -s * 0.12);
+          ctx.closePath();
+          ctx.fillStyle = "#ffffff";
+          ctx.shadowColor = activeColor;
+          ctx.shadowBlur = 14;
+          ctx.fill();
+          ctx.restore();
+
+          // Prompt caption below ring
+          ctx.shadowBlur = 0;
+          ctx.font = `700 14px ${getComputedStyle(document.body).fontFamily}`;
+          ctx.fillStyle = "#f4f7ff";
+          ctx.textAlign = "center";
+          ctx.fillText(
+            `SWIPE OR PRESS ${STATE.qte.requiredDir}`,
+            cx,
+            cy + radius + 34
+          );
+          ctx.restore();
+        }
+
+        function drawLevelUpBanner() {
+          if (STATE.levelUpBannerTimer <= 0) return;
+          const alpha = Math.min(1, STATE.levelUpBannerTimer * 2.2);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.textAlign = "center";
+          ctx.font = `800 28px ${getComputedStyle(document.body).fontFamily}`;
+          ctx.fillStyle = "#22f3ff";
+          ctx.shadowColor = "#22f3ff";
+          ctx.shadowBlur = 18;
+          const lift = (1.35 - STATE.levelUpBannerTimer) * 20;
+          ctx.fillText(`LEVEL ${STATE.level}`, viewW * 0.5, viewH * 0.22 - lift);
+          ctx.font = `600 13px ${getComputedStyle(document.body).fontFamily}`;
+          ctx.fillStyle = "#ffd166";
+          ctx.shadowBlur = 0;
+          ctx.fillText("SPEED UP", viewW * 0.5, viewH * 0.22 + 22 - lift);
+          ctx.restore();
+        }
+
+        function render() {
+          const nowSec = performance.now() * 0.001;
+
+          // 1. Night sky gradient background
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
+          skyGrad.addColorStop(0, CONFIG.colors.bgTop);
+          skyGrad.addColorStop(1, CONFIG.colors.bgBottom);
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, viewW, viewH);
+
+          // Twinkling stars
+          for (const st of STATE.stars) {
+            const tw = 0.6 + 0.4 * Math.sin(nowSec * st.twinkleSpeed + st.x * 10);
+            ctx.fillStyle = `rgba(210, 225, 255, ${st.alpha * tw})`;
+            ctx.beginPath();
+            ctx.arc(st.x * viewW, st.y * viewH, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Camera transform: place snake at 68% down the viewport (portrait-friendly lookahead)
+          const shakeX = STATE.shakeMag > 0 ? (Math.random() - 0.5) * STATE.shakeMag * 2 : 0;
+          const shakeY = STATE.shakeMag > 0 ? (Math.random() - 0.5) * STATE.shakeMag * 2 : 0;
+          const offsetX = viewW * 0.5 - STATE.camera.x + shakeX;
+          const offsetY = viewH * 0.68 - STATE.camera.y + shakeY;
+
+          // Parallax faint isometric background grid
+          ctx.save();
+          ctx.strokeStyle = CONFIG.colors.gridLine;
+          ctx.lineWidth = 1;
+          const gridStep = 96;
+          const gxOff = ((offsetX % gridStep) + gridStep) % gridStep;
+          const gyOff = ((offsetY % gridStep) + gridStep) % gridStep;
+          ctx.beginPath();
+          for (let x = gxOff - gridStep; x < viewW + gridStep; x += gridStep) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, viewH);
+          }
+          for (let y = gyOff - gridStep; y < viewH + gridStep; y += gridStep) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(viewW, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          // World-space rendering
+          ctx.save();
+          ctx.translate(offsetX, offsetY);
+
+          // Sort visible tiles back-to-front by (u + v) descending
+          const visibleTiles = [];
+          for (const tile of STATE.path.tiles.values()) {
+            if (tile.isGap) continue;
+            const wp = gridToWorld(tile.u, tile.v);
+            const sx = wp.x + offsetX;
+            const sy = wp.y + offsetY;
+            if (sx > -90 && sx < viewW + 90 && sy > -90 && sy < viewH + 110) {
+              visibleTiles.push({ tile, wp });
+            }
+          }
+          visibleTiles.sort((a, b) => (b.tile.u + b.tile.v) - (a.tile.u + a.tile.v));
+
+          for (const { tile, wp } of visibleTiles) {
+            const checker = (tile.u + tile.v) % 2 === 0;
+            const nearHead =
+              Math.abs(tile.u - STATE.snake.u) < 1.2 && Math.abs(tile.v - STATE.snake.v) < 1.2;
+            drawIsoTile(wp.x, wp.y, checker, nearHead);
+          }
+
+          // Draw items (orbs & gems)
+          for (const item of STATE.path.items) {
+            if (!item.collected) {
+              drawCollectible(item, nowSec);
+            }
+          }
+
+          // Sort blocks & barriers back-to-front
+          const sortedBlocks = [...STATE.path.blocks].sort((a, b) => (b.u + b.v) - (a.u + a.v));
+          for (const block of sortedBlocks) {
+            const wp = gridToWorld(block.u, block.v);
+            drawObstacleBlock(wp.x, wp.y, nowSec * 5 + block.step);
+          }
+
+          for (const bar of STATE.path.barriers) {
+            drawSpikedBarrier(bar, nowSec);
+          }
+
+          // Draw snake on top of path
+          if (STATE.mode !== "START") {
+            drawSnake();
+          }
+
+          // Draw particles
+          for (const pt of STATE.particles) {
+            const alpha = Math.max(0, pt.life / pt.maxLife);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size * alpha + 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+
+          // Draw floating score popups
+          ctx.textAlign = "center";
+          ctx.font = `800 16px ${getComputedStyle(document.body).fontFamily}`;
+          for (const pop of STATE.popups) {
+            ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+            ctx.fillStyle = pop.color;
+            ctx.fillText(pop.text, pop.x, pop.y);
+          }
+          ctx.globalAlpha = 1;
+
+          ctx.restore();
+
+          // Screen-space overlays
+          if (STATE.levelUpFlashTimer > 0) {
+            ctx.fillStyle = `rgba(34, 243, 255, ${STATE.levelUpFlashTimer * 0.28})`;
+            ctx.fillRect(0, 0, viewW, viewH);
+          }
+
+          drawQteOverlay();
+          drawLevelUpBanner();
+
+          if (STATE.fadeAlpha > 0) {
+            ctx.fillStyle = `rgba(6, 4, 18, ${STATE.fadeAlpha})`;
+            ctx.fillRect(0, 0, viewW, viewH);
+          }
+        }
+
+        /* ===================================================================
+           8. UI & LIFECYCLE
+           =================================================================== */
+        const startOverlay = document.getElementById("startOverlay");
+        const pauseOverlay = document.getElementById("pauseOverlay");
+        const gameOverOverlay = document.getElementById("gameOverOverlay");
+
+        const hudScoreCluster = document.getElementById("hudScoreCluster");
+        const hudScoreEl = document.getElementById("hudScore");
+        const hudLevelEl = document.getElementById("hudLevel");
+        const hudLengthEl = document.getElementById("hudLength");
+
+        const startHighScoreEl = document.getElementById("startHighScore");
+        const finalScoreEl = document.getElementById("finalScore");
+        const finalHighScoreEl = document.getElementById("finalHighScore");
+        const newBestNoteEl = document.getElementById("newBestNote");
+        const deathReasonHintEl = document.getElementById("deathReasonHint");
+
+        const startBtn = document.getElementById("startBtn");
+        const playAgainBtn = document.getElementById("playAgainBtn");
+        const pauseBtn = document.getElementById("pauseBtn");
+        const resumeBtn = document.getElementById("resumeBtn");
+        const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+        const muteBtn = document.getElementById("muteBtn");
+        const iconSoundOn = document.getElementById("iconSoundOn");
+        const iconSoundOff = document.getElementById("iconSoundOff");
+        const iconPause = document.getElementById("iconPause");
+        const iconPlay = document.getElementById("iconPlay");
+
+        function updateHud() {
+          hudScoreEl.textContent = String(STATE.score);
+          hudLevelEl.textContent = `Level ${STATE.level}`;
+          hudLengthEl.textContent = `Length ${STATE.snake.segments}`;
+        }
+
+        function syncMuteUI() {
+          iconSoundOn.style.display = STATE.muted ? "none" : "block";
+          iconSoundOff.style.display = STATE.muted ? "block" : "none";
+          muteBtn.setAttribute("aria-label", STATE.muted ? "Unmute sound" : "Mute sound");
+        }
+
+        function toggleMute() {
+          STATE.muted = !STATE.muted;
+          saveMutePreference(STATE.muted);
+          syncMuteUI();
+          if (!STATE.muted) {
+            AudioFX.unlock();
+          }
+        }
+
+        function setVisibleOverlay(mode) {
+          startOverlay.classList.toggle("is-visible", mode === "START");
+          pauseOverlay.classList.toggle("is-visible", mode === "PAUSED");
+          gameOverOverlay.classList.toggle("is-visible", mode === "GAMEOVER");
+
+          const inRun = mode === "PLAYING" || mode === "PAUSED" || mode === "DYING";
+          hudScoreCluster.classList.toggle("is-hidden", !inRun);
+          pauseBtn.classList.toggle("is-hidden", mode !== "PLAYING" && mode !== "PAUSED");
+
+          iconPause.style.display = mode === "PAUSED" ? "none" : "block";
+          iconPlay.style.display = mode === "PAUSED" ? "block" : "none";
+        }
+
+        function startGame() {
+          AudioFX.unlock();
+          STATE.score = 0;
+          STATE.level = 1;
+          STATE.isNewBest = false;
+          STATE.timeScale = 1.0;
+          STATE.hitstopTimer = 0;
+          STATE.shakeMag = 0;
+          STATE.fadeAlpha = 0;
+          STATE.levelUpBannerTimer = 0;
+          STATE.levelUpFlashTimer = 0;
+          resetWorld();
+          STATE.mode = "PLAYING";
+          updateHud();
+          setVisibleOverlay("PLAYING");
+        }
+
+        function pauseGame() {
+          if (STATE.mode !== "PLAYING") return;
+          STATE.mode = "PAUSED";
+          setVisibleOverlay("PAUSED");
+        }
+
+        function resumeGame() {
+          if (STATE.mode !== "PAUSED") return;
+          STATE.mode = "PLAYING";
+          setVisibleOverlay("PLAYING");
+        }
+
+        function finishGameOver() {
+          STATE.mode = "GAMEOVER";
+          STATE.lastGameOverAt = performance.now();
+          finalScoreEl.textContent = String(STATE.score);
+          finalHighScoreEl.textContent = String(STATE.highScore);
+          startHighScoreEl.textContent = String(STATE.highScore);
+          newBestNoteEl.textContent = STATE.isNewBest ? "New High Score!" : "";
+          deathReasonHintEl.textContent = STATE.deathReason;
+          setVisibleOverlay("GAMEOVER");
+        }
+
+        startBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          startGame();
+        });
+        startOverlay.addEventListener("click", startGame);
+        playAgainBtn.addEventListener("click", startGame);
+        pauseBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (STATE.mode === "PLAYING") pauseGame();
+          else if (STATE.mode === "PAUSED") resumeGame();
+        });
+        resumeBtn.addEventListener("click", resumeGame);
+        pauseRestartBtn.addEventListener("click", startGame);
+        muteBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleMute();
+        });
+
+        // Main 60fps animation loop
+        let lastFrameTime = performance.now();
+        function frame(now) {
+          const rawDt = (now - lastFrameTime) / 1000;
+          lastFrameTime = now;
+          update(rawDt);
+          render();
+          requestAnimationFrame(frame);
+        }
+
+        function bootstrap() {
+          initStars();
+          resizeCanvas();
+          window.addEventListener("resize", resizeCanvas);
+          startHighScoreEl.textContent = String(STATE.highScore);
+          syncMuteUI();
+          resetWorld();
+          setVisibleOverlay("START");
+          requestAnimationFrame(frame);
+        }
+
+        bootstrap();
+      })();
+    </script>
+  </body>
+</html>
